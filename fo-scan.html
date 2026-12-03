@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="color-scheme" content="light only">
+<title>📷 Сканер ФО</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#eef2f7;color:#1c2430;padding:16px}
+.card{background:#fff;border-radius:16px;padding:18px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:14px;text-align:center}
+h1{font-size:21px;margin:0 0 6px}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:18px 14px;font-size:20px;font-weight:800;background:#2f6fed;color:#fff;margin-top:4px}
+.who{font-size:20px;font-weight:800;margin:4px 0}
+.num{font-size:96px;font-weight:900;line-height:1.05;color:#1f4fae;letter-spacing:4px;margin:6px 0}
+.st{font-weight:700;margin-top:8px;min-height:24px}
+.ok{color:#1d8a3a}.bad{color:#c0392b}.mut{color:#667}
+.hint{font-size:14.5px;color:#667;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="card"><h1 id="ttl">📷 Сканер ФО</h1><div class="hint" id="sub"></div></div>
+<div class="card" id="res" style="display:none"><div class="who" id="who"></div><div class="num" id="num"></div><div class="st" id="st"></div></div>
+<button class="btn" id="go">📷</button>
+<div class="hint" id="foot" style="text-align:center"></div>
+<script>
+(function(){
+const W=window.Telegram&&Telegram.WebApp;
+const P=new URLSearchParams(location.search);
+const SU=P.get('s')||'';
+let L=P.get('l')==='kz'?'kz':'ru';
+const TX={
+ sub:{ru:'Наведите камеру на QR-код на экране ученика. На вашем экране появится число — ученик нажимает его у себя.',kz:'Камераны оқушы экранындағы QR кодқа бағыттаңыз. Сіздің экраныңызда сан шығады — оқушы оны өз телефонында басады.'},
+ go:{ru:'📷 Сканировать QR ученика',kz:'📷 Оқушының QR кодын сканерлеу'},
+ next:{ru:'📷 Следующий ученик',kz:'📷 Келесі оқушы'},
+ hint:{ru:'Наведите на QR-код ученика',kz:'Оқушының QR кодына бағыттаңыз'},
+ chk:{ru:'Проверка…',kz:'Тексерілуде…'},
+ wait:{ru:'Ученик должен нажать это число',kz:'Оқушы осы санды басуы керек'},
+ done:{ru:'✓ Подтверждено. Результат отправлен вам.',kz:'✓ Расталды. Нәтиже сізге жіберілді.'},
+ already:{ru:'✓ Эта работа уже подтверждена.',kz:'✓ Бұл жұмыс расталып қойған.'},
+ bad:{ru:'✗ Ученик нажал неверное число. Отсканируйте ещё раз.',kz:'✗ Оқушы қате санды басты. Қайта сканерлеңіз.'},
+ old:{ru:'QR-код устарел. Отсканируйте ещё раз.',kz:'QR код ескірді. Қайта сканерлеңіз.'},
+ foreign:{ru:'Это работа по чужой ссылке — подтвердить может только её учитель.',kz:'Бұл басқа мұғалімнің сілтемесі — оны тек сол мұғалім растай алады.'},
+ gone:{ru:'Работа не найдена: прошло больше 6 часов или ученик начал заново.',kz:'Жұмыс табылмады: 6 сағаттан көп уақыт өтті немесе оқушы қайта бастады.'},
+ sig:{ru:'Неверный QR-код.',kz:'QR код жарамсыз.'},
+ auth:{ru:'Откройте сканер из бота @ZahAleNik_bot в Telegram на телефоне.',kz:'Сканерді телефондағы Telegram-да @ZahAleNik_bot ботынан ашыңыз.'},
+ net:{ru:'Нет связи. Проверьте интернет и отсканируйте ещё раз.',kz:'Байланыс жоқ. Интернетті тексеріп, қайта сканерлеңіз.'},
+ upd:{ru:'Обновите Telegram: в этой версии нет сканера.',kz:'Telegram-ды жаңартыңыз: бұл нұсқада сканер жоқ.'},
+ err:{ru:'Ошибка. Отсканируйте ещё раз.',kz:'Қате. Қайта сканерлеңіз.'}
+};
+const T=k=>TX[k][L];
+const $=id=>document.getElementById(id);
+const INIT=W?W.initData:'';
+let pid='',tm=null,busy=false;
+function texts(){$('sub').textContent=T('sub');$('go').textContent=pid?T('next'):T('go');}
+function haptic(t){try{W.HapticFeedback.notificationOccurred(t);}catch(e){}}
+function post(o){return fetch(SU,{method:'POST',body:JSON.stringify(Object.assign({init:INIT},o))}).then(r=>r.json());}
+function show(who,num,st,cls){$('res').style.display='';$('who').textContent=who||'';$('num').textContent=num==null?'':num;$('st').textContent=st||'';$('st').className='st '+(cls||'mut');}
+function stop(){if(tm){clearTimeout(tm);tm=null;}}
+function watch(){stop();tm=setTimeout(()=>{post({kind:'qtw',pid:pid}).then(j=>{
+  if(j.st==='done'){show($('who').textContent,'✓',T('done'),'ok');haptic('success');setTimeout(scan,1300);return;}
+  if(j.st==='bad'){show($('who').textContent,'✗',T('bad'),'bad');haptic('error');return;}
+  if(j.st==='gone'){show('', '', T('gone'),'bad');return;}
+  watch();}).catch(()=>watch());},1200);}
+function handle(q){busy=true;stop();show('','',T('chk'),'mut');
+  post({kind:'qsc',q:q}).then(j=>{busy=false;
+    if(j.ok&&j.st==='pick'){pid=j.pid;texts();show(j.who,j.num,T('wait'),'mut');haptic('success');watch();return;}
+    if(j.ok&&j.st==='done'){pid=j.pid;texts();show(j.who,'✓',T('already'),'ok');return;}
+    const e=j.error;show(j.who||'','',TX[e]?T(e):T('err')+(e?' ('+e+')':''),'bad');haptic('error');
+  }).catch(()=>{busy=false;show('','',T('net'),'bad');});}
+function scan(){stop();
+  if(!W||!INIT){show('','',T('auth'),'bad');return;}
+  if(!W.showScanQrPopup||(W.isVersionAtLeast&&!W.isVersionAtLeast('6.4'))){show('','',T('upd'),'bad');return;}
+  W.showScanQrPopup({text:T('hint')},txt=>{if(!/^ZS[a-z0-9]{10}\./.test(String(txt||'')))return false;if(!busy)handle(String(txt));return true;});}
+$('go').onclick=scan;
+if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(SU)){texts();show('','',T('auth'),'bad');$('go').style.display='none';return;}
+if(W){try{W.ready();W.expand();}catch(e){}}
+texts();
+if(!INIT){show('','',T('auth'),'bad');return;}
+if(!P.get('l'))post({kind:'qhi'}).then(j=>{if(j.lang==='kz'||j.lang==='ru'){L=j.lang;texts();}}).catch(()=>{});
+})();
+</script>
+</body>
+</html>
