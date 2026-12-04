@@ -89,7 +89,7 @@ const API = 'https://script.google.com/macros/s/' +
 const SESSION = PARAMS.get('session') || '';
 const ABC = 'ABCDE';
 const el = id => document.getElementById(id);
-let catalog = [], subject = '', test = '', quiz = [];
+let catalog = [], subject = '', test = '', quiz = [], qSubject = '', qTest = '', loading = false;
 
 function show(id) {
   ['entry','test','done'].forEach(x => el(x).classList.toggle('hidden', x !== id));
@@ -120,7 +120,7 @@ function chip(text, onClick) {
   const b = document.createElement('div');
   b.className = 'chip';
   b.textContent = text;
-  b.onclick = () => { b.parentNode.querySelectorAll('.chip').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); onClick(); };
+  b.onclick = () => { if (loading) return; b.parentNode.querySelectorAll('.chip').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); onClick(); };
   return b;
 }
 
@@ -159,10 +159,14 @@ async function begin() {
   if (!subject) { el('entryError').textContent = 'Выберите предмет.'; return; }
   if (!test) { el('entryError').textContent = 'Выберите вариант.'; return; }
 
+  if (loading) return;
+  loading = true;
+  const s = subject, t = test;
   el('start').disabled = true; el('start').textContent = 'Загрузка…'; el('entryError').textContent = '';
   try {
-    quiz = (await apiGet({ action: 'questions', session: SESSION, subject: subject, test: test })).questions;
-    el('title').textContent = subject + ' · ' + test;
+    const qs = (await apiGet({ action: 'questions', session: SESSION, subject: s, test: t })).questions;
+    quiz = qs; qSubject = s; qTest = t;
+    el('title').textContent = s + ' · ' + t;
     const area = el('questions');
     area.replaceChildren();
     quiz.forEach((q, i) => {
@@ -189,6 +193,7 @@ async function begin() {
     progress();
     show('test');
   } catch (e) { el('entryError').textContent = e.message; }
+  loading = false;
   el('start').disabled = false; el('start').textContent = 'Начать тестирование';
 }
 
@@ -209,8 +214,8 @@ async function finishTest() {
   el('finish').disabled = true; el('finish').textContent = 'Отправка…'; el('testError').textContent = '';
   try {
     const r = (await apiPost({ kind: 'submit', session: SESSION, name: el('name').value.trim(), cls: el('cls').value.trim(),
-                               subject: subject, test: test, answers: answers })).result;
-    el('doneTitle').textContent = subject + ' · ' + test;
+                               subject: qSubject, test: qTest, answers: answers })).result;
+    el('doneTitle').textContent = qSubject + ' · ' + qTest;
     el('score').textContent = r.score + ' / ' + r.total;
     el('progress').textContent = '';
     let t = '<table><tr><th>№</th><th>Ваш ответ</th><th>Верный</th></tr>';
